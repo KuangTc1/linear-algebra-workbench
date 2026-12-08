@@ -53,9 +53,11 @@ html[data-theme="dark"] .lab-scope {
 /* Top Subtabs & Quick Jump Bar */
 .lab-header-bar {
   background: var(--bg-surface);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-xs);
+  box-shadow: var(--shadow-sm);
   padding: 10px 12px;
   display: flex;
   align-items: center;
@@ -172,6 +174,8 @@ html[data-theme="dark"] .lab-scope {
 
 .lab-card {
   background: var(--bg-surface);
+  backdrop-filter: var(--glass-blur-sm);
+  -webkit-backdrop-filter: var(--glass-blur-sm);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm);
@@ -610,7 +614,10 @@ html[data-theme="dark"] .lab-scope {
   margin-top: 12px;
   border-radius: var(--radius-md);
   background: var(--bg-subtle);
+  backdrop-filter: var(--glass-blur-sm);
+  -webkit-backdrop-filter: var(--glass-blur-sm);
   border: 1px solid var(--border-subtle);
+  box-shadow: var(--glass-inset);
   overflow: hidden;
 }
 
@@ -647,7 +654,9 @@ html[data-theme="dark"] .lab-scope {
   padding: 12px 14px;
   border-radius: 14px;
   border: 2px solid var(--border-strong);
-  background: var(--bg-surface);
+  background: var(--bg-surface-strong);
+  backdrop-filter: var(--glass-blur-sm);
+  -webkit-backdrop-filter: var(--glass-blur-sm);
   text-align: center;
   box-shadow: var(--shadow-md);
 }
@@ -673,6 +682,8 @@ html[data-theme="dark"] .lab-scope {
   border-radius: 13px;
   border: 1px solid var(--border-subtle);
   background: var(--bg-surface);
+  backdrop-filter: var(--glass-blur-sm);
+  -webkit-backdrop-filter: var(--glass-blur-sm);
   box-shadow: var(--shadow-sm);
   cursor: pointer;
   z-index: 3;
@@ -1485,4 +1496,99 @@ html[data-theme="dark"] .lab-scope {
     grid-template-columns: 1fr;
   }
   .lab-ladder-arrows { gap: 28px; }
+}
+
+/* =========================================================
+   macOS Frosted Glass Buttons for Logic Lab (UI Only)
+   ========================================================= */
+.lab-subtab,
+.lab-seg-btn,
+.lab-tab-chip,
+.lab-blind-btn,
+.lab-inline-kb-btn,
+.lab-switch-btn,
+.lab-bridge-chip,
+.lab-tier-btn,
+.lab-ce-btn,
+.lab-chain-btn,
+.lab-reveal-step-btn,
+.lab-param-btn,
+.lab-ring-btn,
+.lab-sign-btn,
+.lab-zero-btn,
+.lab-cue-kb-btn,
+.lab-cue-jump-btn,
+.lab-link-chip,
+.triggers-mode-tab,
+.lab-v8-cat-btn {
+  backdrop-filter: blur(12px) saturate(160%);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  box-shadow: var(--glass-btn-shadow);
+}
+
+.lab-subtab:not(.is-active),
+.lab-seg-btn:not(.is-active),
+.lab-tab-chip:not(.is-brand):not(.is-dark),
+.lab-blind-btn:not(.is-active),
+.lab-inline-kb-btn,
+.lab-switch-btn:not(.is-on),
+.lab-bridge-chip:not(.is-on),
+.lab-tier-btn:not(.is-sym-bg),
+.lab-ce-btn:not(.is-active),
+.lab-chain-btn:not(.is-active),
+.lab-reveal-step-btn,
+.lab-param-btn:not(.is-zero),
+.lab-ring-btn:not(.is-active),
+.lab-sign-btn:not(.is-pos):not(.is-zero):not(.is-neg),
+.lab-zero-btn,
+.lab-cue-kb-btn,
+.lab-cue-jump-btn,
+.lab-link-chip,
+.triggers-mode-tab:not(.is-active),
+.lab-v8-cat-btn:not(.is-brand) {
+  background: var(--glass-btn-bg);
+  border-color: var(--glass-btn-border);
+  border-top-color: var(--glass-btn-border-top);
+}
+
+.lab-subtab:not(.is-active):hover,
+.lab-seg-btn:not(.is-active):hover,
+.lab-tab-chip:not(.is-brand):not(.is-dark):hover,
+.lab-blind-btn:not(.is-active):hover,
+.lab-inline-kb-btn:hover,
+.lab-switch-btn:not(.is-on):hover,
+.lab-bridge-chip:not(.is-on):hover,
+.lab-tier-btn:not(.is-sym-bg):hover,
+.lab-ce-btn:not(.is-active):hover,
+.lab-chain-btn:not(.is-active):hover,
+.lab-reveal-step-btn:hover,
+.lab-param-btn:not(.is-zero):hover,
+.lab-ring-btn:not(.is-active):hover,
+.lab-sign-btn:not(.is-pos):not(.is-zero):not(.is-neg):hover,
+.lab-zero-btn:hover,
+.lab-cue-kb-btn:hover,
+.lab-cue-jump-btn:hover,
+.lab-link-chip:hover,
+.triggers-mode-tab:not(.is-active):hover,
+.lab-v8-cat-btn:not(.is-brand):hover {
+  background: var(--glass-btn-bg-hover);
+  box-shadow: var(--glass-btn-shadow-hover);
+}
+
+.lab-subtab.is-active,
+.lab-primary-sm-btn,
+.lab-tab-chip.is-brand,
+.triggers-mode-tab.is-active,
+.lab-v8-cat-btn.is-brand {
+  background: var(--glass-btn-solid-bg);
+  box-shadow: var(--glass-btn-solid-shadow);
+  border-color: transparent;
+  border-top-color: rgba(255, 255, 255, 0.45);
+}
+
+.lab-seg-btn.is-active,
+.lab-sign-btn.is-pos,
+.lab-sign-btn.is-zero,
+.lab-sign-btn.is-neg {
+  box-shadow: 0 4px 12px -3px rgba(15, 23, 42, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.38);
 }

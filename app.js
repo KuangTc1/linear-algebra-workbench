@@ -1757,6 +1757,12 @@
     return { viewKey, nodes, edges, zones, totalEdges };
   }
 
+  function getKwBannerDefaultText() {
+    return state.kwWheelMode === 'pan'
+      ? '双指/滚轮平动画布 · 捏合或 +/- 缩放 · 悬停看关联 · 单击精读'
+      : '滚轮缩放 · 拖动/空格+拖平动画布 · 悬停看关联 · 单击精读';
+  }
+
   function renderNetworkView() {
     const pane = document.getElementById('view-network');
     if (!pane) return;
@@ -1832,7 +1838,7 @@
       <div class="kw-workspace-split ${state.kwDrawerOpen ? 'is-drawer-open' : ''}" id="kw-workspace-split">
         <div class="kw-stage" id="kw-stage">
           <div class="kw-hover-banner" id="kw-hover-banner">
-            ${state.kwWheelMode === 'pan' ? '双指/滚轮平动画布 · 捏合或 +/- 缩放 · 悬停看关联 · 单击精读' : '滚轮缩放 · 拖动/空格+拖平动画布 · 悬停看关联 · 单击精读'}
+            ${getKwBannerDefaultText()}
           </div>
 
           <div class="kw-viewport" id="kw-viewport">
@@ -2373,7 +2379,7 @@
 
     if (!focus) {
       banner.classList.remove('is-active');
-      banner.innerHTML = '滚轮缩放 · 拖动平移 · 悬停看关联 · 单击卡片精读';
+      banner.textContent = getKwBannerDefaultText();
     } else if (focus.type === 'edge') {
       const eObj = RAW_DATA.edges.find((e) => e.id === focus.id);
       if (eObj) {
@@ -4111,9 +4117,7 @@
         wheelBtn.classList.toggle('active', isPan);
         const banner = document.getElementById('kw-hover-banner');
         if (banner) {
-          banner.textContent = isPan
-            ? '双指/滚轮平动画布 · 捏合或 +/- 缩放 · 悬停看关联 · 单击精读'
-            : '滚轮缩放 · 拖动/空格+拖平动画布 · 悬停看关联 · 单击精读';
+          banner.textContent = getKwBannerDefaultText();
         }
         saveState();
         return;
