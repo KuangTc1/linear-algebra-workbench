@@ -1519,6 +1519,7 @@ html[data-theme="dark"] .lab-scope {
 .lab-cue-kb-btn,
 .lab-cue-jump-btn,
 .lab-link-chip,
+.lab-primary-sm-btn,
 .triggers-mode-tab,
 .lab-v8-cat-btn {
   backdrop-filter: blur(12px) saturate(160%);
@@ -1591,4 +1592,36 @@ html[data-theme="dark"] .lab-scope {
 .lab-sign-btn.is-zero,
 .lab-sign-btn.is-neg {
   box-shadow: 0 4px 12px -3px rgba(15, 23, 42, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.38);
+}
+
+:is(.lab-card, .lab-radial-node, .lab-mobile-node) {
+  background: var(--glass-card-fill);
+  backdrop-filter: var(--glass-card-filter);
+  -webkit-backdrop-filter: var(--glass-card-filter);
+  border-top-color: var(--glass-card-edge);
+  box-shadow: var(--glass-card-shadow);
+}
+
+:is(.lab-subcard, .lab-mini-card) {
+  background-image: var(--glass-card-sheen);
+  backdrop-filter: var(--glass-blur-sm);
+  -webkit-backdrop-filter: var(--glass-blur-sm);
+  box-shadow: var(--glass-row-shadow);
+}
+
+.lab-search-clear {
+  width: 23px;
+  height: 23px;
+  padding: 0;
+  border: 1px solid var(--glass-btn-border);
+  border-radius: 50%;
+  background: var(--glass-btn-bg);
+  backdrop-filter: var(--glass-blur-sm);
+  -webkit-backdrop-filter: var(--glass-blur-sm);
+  box-shadow: var(--glass-btn-shadow);
+}
+
+.lab-search-clear:hover {
+  background: var(--glass-btn-bg-hover);
+  color: var(--ink-primary);
 }

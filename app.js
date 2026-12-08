@@ -115,7 +115,6 @@
     intraEdgesByModule: new Map(),
     crossHubEdges: [],
     allHubEdges: [],
-    oneHopPortalByModule: new Map(), // modId -> Map<extId, { node, localNodeIds: Set, edges: Edge[] }>
     crossInfoByNodeId: new Map(), // nodeId -> { total: number, byModule: Map<extModId, { extNodeIds: Set, edges: Edge[] }> }
     mainlineMetaById: new Map(), // mlId -> { allNodeIds: Set, trunkNodeIds: Set, allEdgeIds: Set, trunkEdgeIds: Set }
     mainlinesByNodeId: new Map(), // nodeId -> Array<{ mainline, role, stationIdx, branchIds }>
@@ -134,6 +133,9 @@
     labTab: 'v1',
     networkLevel: 'L1', // 'L1' | 'L2'
     kwL1Scope: 'hub', // 'hub' | 'all'
+    kwL2HubsOnly: false,
+    kwL2ShowAllLines: false,
+    kwL2CrossPreviewId: null,
     kwRelFilter: 'all', // 'all' | 'iff' | 'implies' | 'cross'
     kwShowAllLabels: false,
     kwDrawerOpen: false,
@@ -182,9 +184,9 @@
     scale: 0.85,
     tx: 40,
     ty: 40,
-    nodes: [], // [{ id, node, x, y, isPortal, module }]
+    nodes: [], // [{ id, node, x, y, module }]
     edges: [], // [Edge]
-    zones: [], // [{ id, module, title, stat, x, y, w, h, isPortal }]
+    zones: [], // [{ module, title, stat, x, y, w, h }]
     nodeEls: new Map(),
     posOverrides: new Map(), // viewKey -> Map<nodeId, {x, y}>
     cameras: new Map(), // viewKey -> { scale, tx, ty }
@@ -332,7 +334,6 @@
       idx.nodesByModule.set(m.id, []);
       idx.problemsByModule.set(m.id, []);
       idx.intraEdgesByModule.set(m.id, []);
-      idx.oneHopPortalByModule.set(m.id, new Map());
     });
 
     data.nodes.forEach((n) => {
@@ -376,9 +377,6 @@
       if (nf.module === nt.module) {
         idx.intraEdgesByModule.get(nf.module).push(e);
       } else {
-        // 1-hop 跨章传送门映射（双向记录）
-        addOneHopPortal(nf.module, nt, nf.id, e);
-        addOneHopPortal(nt.module, nf, nt.id, e);
         recordNodeCrossEdge(nf.id, nt, e);
         recordNodeCrossEdge(nt.id, nf, e);
       }
@@ -444,21 +442,6 @@
 
       idx.mainlineMetaById.set(ml.id, { trunkNodeIds, allNodeIds, trunkEdgeIds, allEdgeIds });
     });
-  }
-
-  function addOneHopPortal(currentMod, extNode, localNodeId, edge) {
-    const map = idx.oneHopPortalByModule.get(currentMod);
-    if (!map) return;
-    if (!map.has(extNode.id)) {
-      map.set(extNode.id, {
-        node: extNode,
-        localNodeIds: new Set(),
-        edges: [],
-      });
-    }
-    const entry = map.get(extNode.id);
-    entry.localNodeIds.add(localNodeId);
-    entry.edges.push(edge);
   }
 
   function recordNodeCrossEdge(localNodeId, extNode, edge) {
@@ -903,6 +886,12 @@
     }
     state.activeView = 'network';
     state.networkLevel = 'L2';
+    state.kwDrawerOpen = false;
+    state.kwDrawerFocus = null;
+    state.kwDrawerHoverFocus = null;
+    state.kwL2CrossPreviewId = null;
+    if (state.kwRelFilter === 'cross') state.kwRelFilter = 'all';
+    if (pulseNodeId && idx.nodeById.get(pulseNodeId)?.tier !== 'hub') state.kwL2HubsOnly = false;
     state.kwHover = null;
     state.kwSelectedNodeId = pulseNodeId || null;
     state.pulseTargetNodeId = pulseNodeId || null;
@@ -1108,7 +1097,7 @@
   function getKwViewKey() {
     return state.networkLevel === 'L1'
       ? `L1_${state.kwL1Scope}`
-      : `L2_${state.activeModule}`;
+      : `L2_${state.activeModule}${state.kwL2HubsOnly ? '_hub' : ''}`;
   }
 
   const mainlines = new Map((window.LINEAR_ALGEBRA_MAINLINES || []).map((ml) => [ml.id, ml]));
@@ -1699,7 +1688,7 @@
     const zones = [];
     const nodeIdSet = new Set();
     const overview = state.networkLevel === 'L1';
-    const hubsOnly = overview && state.kwL1Scope === 'hub';
+    const hubsOnly = overview ? state.kwL1Scope === 'hub' : state.kwL2HubsOnly;
 
     function addZone(mod, members, cols, title, stat) {
       const zone = { module: mod.id, title, stat, cols, items: [], showEnterL2: overview };
@@ -1717,7 +1706,7 @@
             extraIndex++;
           }
         }
-        const item = { id: node.id, node, module: node.module, isPortal: false, row: position[0], col: position[1], x: 0, y: 0 };
+        const item = { id: node.id, node, module: node.module, row: position[0], col: position[1], x: 0, y: 0 };
         nodes.push(item);
         zone.items.push(item);
         nodeIdSet.add(node.id);
@@ -1729,20 +1718,14 @@
       const all = idx.nodesByModule.get(mod.id) || [];
       const members = hubsOnly ? all.filter((n) => n.tier === 'hub') : all;
       const mastered = all.filter((n) => getNodeStatus(n.id) === 'mastered').length;
-      addZone(mod, members, hubsOnly ? 1 : L2_LAYOUT[mod.id].cols,
-        overview ? mod.name : mod.name + ' · 本章核心网', `已通 ${mastered}/${all.length}`);
+      addZone(mod, members, overview && hubsOnly ? 1 : L2_LAYOUT[mod.id].cols,
+        overview ? mod.name : mod.name + ' · 本章精读网', `已通 ${mastered}/${all.length}`);
     });
-    if (!overview) {
-      for (const entry of idx.oneHopPortalByModule.get(state.activeModule).values()) {
-        const node = entry.node;
-        nodes.push({ id: node.id, node, module: node.module, isPortal: true, x: 0, y: 0 });
-        nodeIdSet.add(node.id);
-      }
-    }
 
     let totalEdges = 0;
     // 过滤两端都在当前画布上的边，并应用关系类型筛选
-    const edges = RAW_DATA.edges.filter((e) => {
+    const sourceEdges = overview ? RAW_DATA.edges : idx.intraEdgesByModule.get(state.activeModule);
+    const edges = sourceEdges.filter((e) => {
       if (!nodeIdSet.has(e.from) || !nodeIdSet.has(e.to)) return false;
       totalEdges++;
       const nf = idx.nodeById.get(e.from);
@@ -1758,6 +1741,9 @@
   }
 
   function getKwBannerDefaultText() {
+    if (state.networkLevel === 'L2') {
+      return '本章精读 · 悬停预览关联，点击卡片固定';
+    }
     return state.kwWheelMode === 'pan'
       ? '双指/滚轮平动画布 · 捏合或 +/- 缩放 · 悬停看关联 · 单击精读'
       : '滚轮缩放 · 拖动/空格+拖平动画布 · 悬停看关联 · 单击精读';
@@ -1768,6 +1754,7 @@
     if (!pane) return;
 
     kwCardObserver?.disconnect();
+    const isL2 = state.networkLevel === 'L2';
     const graph = buildKwGraphData();
     kwRuntime.viewKey = graph.viewKey;
     kwRuntime.nodes = graph.nodes;
@@ -1801,6 +1788,8 @@
         : `
           <button type="button" class="net-btn-sm" id="btn-back-l1">← L1 总网</button>
           <div class="l2-mod-tabs">${modTabsHtml}</div>
+          <button type="button" class="net-btn-sm ${state.kwL2HubsOnly ? 'is-active' : ''}"
+            id="btn-kw-l2-hubs" aria-pressed="${state.kwL2HubsOnly}">仅核心枢纽</button>
         `;
 
     pane.innerHTML = `
@@ -1821,8 +1810,10 @@
             <button type="button" class="kw-filter-btn ${state.kwRelFilter === 'all' ? 'is-active' : ''}" data-kw-rel="all">全部 (${graph.totalEdges})</button>
             <button type="button" class="kw-filter-btn ${state.kwRelFilter === 'iff' ? 'is-active' : ''}" data-kw-rel="iff"><span class="kw-dot" style="background:#3b82f6"></span>等价 ⇔</button>
             <button type="button" class="kw-filter-btn ${state.kwRelFilter === 'implies' ? 'is-active' : ''}" data-kw-rel="implies"><span class="kw-dot" style="background:#f59e0b"></span>推导 ⇒</button>
-            <button type="button" class="kw-filter-btn ${state.kwRelFilter === 'cross' ? 'is-active' : ''}" data-kw-rel="cross"><span class="kw-dot" style="background:#a855f7"></span>跨章</button>
+            ${!isL2 ? `<button type="button" class="kw-filter-btn ${state.kwRelFilter === 'cross' ? 'is-active' : ''}" data-kw-rel="cross"><span class="kw-dot" style="background:#a855f7"></span>跨章</button>` : ''}
           </div>
+          ${isL2 ? `<button type="button" class="net-btn-sm ${state.kwL2ShowAllLines ? 'is-active' : ''}"
+            id="btn-kw-l2-lines" aria-pressed="${state.kwL2ShowAllLines}">常显全部连线</button>` : ''}
           <button type="button" class="net-btn-sm ${state.kwShowAllLabels ? 'is-active' : ''}" id="btn-kw-labels">
             ${state.kwShowAllLabels ? '隐藏关系词' : '显示关系词'}
           </button>
@@ -1835,7 +1826,7 @@
         </div>
       </div>
 
-      <div class="kw-workspace-split ${state.kwDrawerOpen ? 'is-drawer-open' : ''}" id="kw-workspace-split">
+      <div class="kw-workspace-split ${isL2 ? 'is-l2-focus' : ''} ${state.kwDrawerOpen ? 'is-drawer-open' : ''}" id="kw-workspace-split">
         <div class="kw-stage" id="kw-stage">
           <div class="kw-hover-banner" id="kw-hover-banner">
             ${getKwBannerDefaultText()}
@@ -1864,12 +1855,15 @@
           </div>
         </div>
 
-        <aside class="kw-mainline-drawer" id="kw-mainline-drawer" aria-label="跨章主线逻辑抽屉"></aside>
+        ${isL2
+          ? '<aside class="kw-l2-cross-panel" id="kw-l2-cross-panel" aria-label="按需跨章关联"></aside>'
+          : '<aside class="kw-mainline-drawer" id="kw-mainline-drawer" aria-label="跨章主线逻辑抽屉"></aside>'}
       </div>
     `;
 
     state.kwHover = null;
     if (!kwRuntime.nodes.some((n) => n.id === state.kwSelectedNodeId)) state.kwSelectedNodeId = null;
+    if (!kwRuntime.nodes.some((n) => n.id === state.kwL2CrossPreviewId)) state.kwL2CrossPreviewId = null;
     renderKwNodes();
     renderMath(document.getElementById('kw-nodes-layer'));
     layoutKwRows();
@@ -1936,7 +1930,6 @@
         item.y = moved?.y ?? (zone.y + item.y);
       });
     });
-    if (state.networkLevel === 'L2') layoutKwPortals(kwRuntime.zones[0], overrides);
     for (const item of kwRuntime.nodes) {
       const el = kwRuntime.nodeEls.get(item.id);
       el.style.left = item.x + 'px';
@@ -1945,78 +1938,64 @@
     renderKwZones();
   }
 
-  // 本章网格是稳定的参照物。外章节点在网格外选择靠近其本章邻居的空位。
-  function layoutKwPortals(zone, overrides) {
-    const portals = kwRuntime.nodes.filter((item) => item.isPortal);
-    if (!portals.length) return;
-    const localById = new Map(zone.items.map((item) => [item.id, item]));
-    const visibleEdges = new Set(kwRuntime.edges.map((edge) => edge.id));
-    const links = idx.oneHopPortalByModule.get(zone.module);
-    const occupied = [...zone.items];
-    const pending = [];
-    for (const item of portals) {
-      const moved = overrides?.get(item.id);
-      if (moved) {
-        Object.assign(item, moved);
-        occupied.push(item);
-        continue;
-      }
-      const entry = links.get(item.id);
-      const active = entry.edges.filter((e) => visibleEdges.has(e.id));
-      const neighborIds = active.length
-        ? new Set(active.map((e) => e.from === item.id ? e.to : e.from))
-        : entry.localNodeIds;
-      const neighbors = Array.from(neighborIds, (id) => localById.get(id));
-      const cx = neighbors.reduce((sum, n) => sum + n.x + n.w / 2, 0) / neighbors.length;
-      const cy = neighbors.reduce((sum, n) => sum + n.y + n.h / 2, 0) / neighbors.length;
-      pending.push({ item, cx, cy, degree: neighbors.length });
-    }
-    if (!pending.length) return;
+  function renderKwL2CrossPanel() {
+    const panel = document.getElementById('kw-l2-cross-panel');
+    if (!panel) return;
 
-    const gap = 64;
-    const width = Math.max(...portals.map((n) => n.w));
-    const height = Math.max(...portals.map((n) => n.h));
-    const cols = zone.cols;
-    const rows = Math.max(...zone.items.map((n) => n.row)) + 1;
-    // 每一圈独立的空位同时保证上下和左右留白，已手动拖动的卡片也参与避让。
-    const slots = [];
-    for (let ring = 1; slots.length < pending.length; ring++) {
-      for (let row = -ring; row < rows + ring; row++) {
-        for (let col = -ring; col < cols + ring; col++) {
-          if (Math.max(-row, -col, row - rows + 1, col - cols + 1) !== ring) continue;
-          const x = perimeterCoordinate(col, cols, zone.x, zone.w, width, gap);
-          const y = perimeterCoordinate(row, rows, zone.y, zone.h, height, gap);
-          if (occupied.some((n) => x < n.x + n.w + gap && x + width + gap > n.x &&
-              y < n.y + n.h + gap && y + height + gap > n.y)) continue;
-          slots.push({ x, y, ring });
-        }
-      }
-    }
-    pending.sort((a, b) => b.degree - a.degree);
-    for (const { item, cx, cy } of pending) {
-      let best = 0;
-      let lowest = Infinity;
-      slots.forEach((slot, i) => {
-        const dx = (slot.x + item.w / 2 - cx) / (width + gap);
-        const dy = (slot.y + item.h / 2 - cy) / (height + gap);
-        const cost = dx * dx + dy * dy + 2 * (slot.ring - 1);
-        if (cost < lowest) {
-          lowest = cost;
-          best = i;
-        }
-      });
-      const [slot] = slots.splice(best, 1);
-      item.x = slot.x;
-      item.y = slot.y;
-    }
+    const pinnedId = state.kwSelectedNodeId;
+    const nodeId = pinnedId || state.kwL2CrossPreviewId;
+    const key = pinnedId ? `pinned:${pinnedId}` : nodeId || '';
+    if (panel.dataset.focusKey === key) return;
+    panel.dataset.focusKey = key;
+
+    const node = idx.nodeById.get(nodeId);
+    const info = idx.crossInfoByNodeId.get(nodeId);
+    const heading = node ? `${node.short_title} · 跨章关联 (${info.total})` : '跨章关联 · 按需展开';
+    const summary = !node ? '悬停预览，点击固定。' : pinnedId ? '已固定 · 点空白处或按 Esc 取消' : '预览中 · 点击卡片可固定';
+    const total = (idx.nodesByModule.get(state.activeModule) || []).reduce((sum, n) => sum + idx.crossInfoByNodeId.get(n.id).total, 0);
+    const groups = RAW_DATA.modules.map((mod) => {
+      const bucket = info?.byModule.get(mod.id);
+      if (!bucket) return '';
+      const rows = bucket.edges.map((edge) => {
+        const incoming = edge.to === nodeId;
+        const other = idx.nodeById.get(incoming ? edge.from : edge.to);
+        const direction = edge.type === 'iff' ? '⇔ 等价' : incoming ? '← 来自' : '→ 推向';
+        return `
+          <button type="button" class="kw-ml-local-item" data-module="${mod.id}" data-kw-cross-node="${other.id}">
+            <span class="kw-ml-local-item-top">
+              <span class="kw-ml-local-arrow">${escapeHtml(other.short_title)}</span>
+              <span class="kw-ml-local-edge-label">${direction} · ${escapeHtml(edge.short_label)}</span>
+            </span>
+            <span class="kw-ml-local-edge-cond">${formatRichText(edge.condition || '', { inline: true })}</span>
+          </button>`;
+      }).join('');
+      return `
+        <section class="kw-l2-cross-group" data-module="${mod.id}">
+          <h4>${escapeHtml(mod.name)} <span>${bucket.edges.length} 项</span></h4>
+          <div class="kw-ml-local-list">${rows}</div>
+        </section>`;
+    }).join('');
+    const empty = node ? '这个知识点暂无直接跨章关联。' : `本章有 ${total} 条跨章关联。悬停或点击卡片可按章查看。`;
+
+    panel.innerHTML = `
+      <div class="kw-l2-cross-head">
+        <h3>${escapeHtml(heading)}</h3>
+        <p>${summary}</p>
+        ${node ? `<div class="kw-l2-cross-actions">
+          <button type="button" class="net-btn-sm" data-ml-l3="${node.id}">L3 精读 ↗</button>
+          ${pinnedId ? '<button type="button" class="net-btn-sm" id="btn-kw-l2-unpin">取消固定</button>' : ''}
+        </div>` : ''}
+      </div>
+      <div class="kw-l2-cross-scroll">${groups || `<p class="kw-l2-cross-empty">${empty}</p>`}</div>`;
+    renderMath(panel);
   }
 
-  function perimeterCoordinate(index, count, start, span, size, gap) {
-    const stride = Math.max(span / count, size + gap);
-    const outerStart = start + (span - count * stride) / 2;
-    if (index < 0) return outerStart + index * (size + gap);
-    if (index >= count) return outerStart + count * stride + gap + (index - count) * (size + gap);
-    return outerStart + (index + 0.5) * stride - size / 2;
+  function clearKwL2Focus() {
+    state.kwSelectedNodeId = null;
+    state.kwL2CrossPreviewId = null;
+    state.kwHover = null;
+    updateKwHighlight();
+    renderKwMinimap();
   }
 
   function renderKwZones() {
@@ -2050,25 +2029,37 @@
       const st = getNodeStatus(node.id);
       const el = document.createElement('button');
       el.type = 'button';
-      el.className = `kw-node ${node.tier === 'hub' ? 'is-hub' : ''} ${item.isPortal ? 'is-portal-node' : ''}`;
+      el.className = `kw-node ${node.tier === 'hub' ? 'is-hub' : ''}`;
       el.dataset.nodeId = node.id;
       el.dataset.module = node.module;
       const section = node.sub_topic.startsWith('【') ? '补充' : node.sub_topic.split(' ')[0];
-      const chapter = item.isPortal ? MODULE_COLORS[node.module].short + ' · ' : '';
+      const isL2 = state.networkLevel === 'L2';
+      const crossCount = isL2 ? idx.crossInfoByNodeId.get(node.id).total : 0;
       const scope = node.sub_topic.includes('仅数一') ? ' · 数一' : '';
       el.innerHTML = `
         <span class="kw-node-heading">
-          <span class="kw-section">${escapeHtml(chapter + section + scope)}</span>
+          <span class="kw-section">${escapeHtml(section + scope)}</span>
           <strong class="kw-node-title">${escapeHtml(node.short_title)}</strong>
           <span class="status-dot ${st}" aria-label="${STATUS_META[st].short}" title="${STATUS_META[st].short}"></span>
         </span>
         <span class="kw-node-formula">${formatRichText(node.short_formula, { inline: true })}</span>
+        ${isL2 && (node.tier === 'hub' || crossCount) ? `<span class="kw-l2-node-badges">
+          ${node.tier === 'hub' ? '<span class="kw-l2-node-hub">核心枢纽</span>' : ''}
+          ${crossCount ? `<span class="kw-l2-node-cross">跨章 ${crossCount}</span>` : ''}
+        </span>` : ''}
       `;
 
       el.addEventListener('mouseenter', () => {
         state.kwHover = { type: 'node', id: node.id };
+        if (isL2) state.kwL2CrossPreviewId = node.id;
         updateKwHighlight();
       });
+      if (isL2) {
+        el.addEventListener('focus', () => {
+          state.kwL2CrossPreviewId = node.id;
+          updateKwHighlight();
+        });
+      }
       el.addEventListener('mouseleave', () => {
         if (state.kwHover && state.kwHover.type === 'node' && state.kwHover.id === node.id) {
           state.kwHover = null;
@@ -2091,8 +2082,9 @@
         e.stopPropagation();
         if (kwRuntime.spaceHeld) return;
         if (!kwRuntime.didDrag || e.detail === 0) {
-          selectKwNode(node.id, false);
-          openL3Modal(node.id, false);
+          if (isL2 && state.kwSelectedNodeId === node.id) clearKwL2Focus();
+          else selectKwNode(node.id, false);
+          if (!isL2) openL3Modal(node.id, false);
         }
       });
 
@@ -2252,6 +2244,8 @@
     const labelsLayer = document.getElementById('kw-labels-layer');
     const banner = document.getElementById('kw-hover-banner');
     if (!svg || !labelsLayer || !banner) return;
+    const isL2 = state.networkLevel === 'L2';
+    svg.classList.toggle('is-quiet', isL2 && !state.kwL2ShowAllLines);
 
     const drawerFocus = getActiveDrawerFocus();
     const activeMlCtx = state.kwDrawerOpen && state.kwDrawerMode === 'mainline' ? getActiveMainlineContext() : null;
@@ -2317,7 +2311,9 @@
 
     const mlMemberSet = activeMlCtx && activeMlCtx.meta ? activeMlCtx.meta.allNodeIds : null;
     kwRuntime.nodeEls.forEach((el, nid) => {
-      el.classList.toggle('is-selected', nid === state.kwSelectedNodeId);
+      const selected = nid === state.kwSelectedNodeId;
+      el.classList.toggle('is-selected', selected);
+      if (isL2) el.setAttribute('aria-pressed', String(selected));
       el.classList.toggle('is-mainline-member', Boolean(mlMemberSet && mlMemberSet.has(nid)));
       el.classList.toggle('is-highlighted', Boolean(focus && activeNodes.has(nid)));
       el.classList.toggle('is-dimmed', Boolean(focus && !activeNodes.has(nid)));
@@ -2401,10 +2397,12 @@
       const nObj = idx.nodeById.get(focus.id);
       if (nObj) {
         banner.classList.add('is-active');
-        banner.innerHTML = `<strong>${escapeHtml(nObj.short_title)}</strong> · 关联 ${activeEdgeIds.size} 条关系 · 单击打开 L3 精读`;
+        const hint = isL2 ? '点击卡片固定关联' : '单击打开 L3 精读';
+        banner.innerHTML = `<strong>${escapeHtml(nObj.short_title)}</strong> · 关联 ${activeEdgeIds.size} 条关系 · ${hint}`;
       }
     }
 
+    if (isL2) renderKwL2CrossPanel();
     syncDrawerFocusClasses();
   }
 
@@ -3875,6 +3873,30 @@
     });
 
     netPane.addEventListener('click', (e) => {
+      const crossNode = e.target.closest('[data-kw-cross-node]');
+      if (crossNode) {
+        const node = idx.nodeById.get(crossNode.dataset.kwCrossNode);
+        if (node) enterL2(node.module, node.id);
+        return;
+      }
+      if (e.target.closest('#btn-kw-l2-unpin')) {
+        clearKwL2Focus();
+        return;
+      }
+      if (e.target.closest('#btn-kw-l2-hubs')) {
+        state.kwL2HubsOnly = !state.kwL2HubsOnly;
+        renderNetworkView();
+        document.getElementById('btn-kw-l2-hubs')?.focus();
+        return;
+      }
+      const allLines = e.target.closest('#btn-kw-l2-lines');
+      if (allLines) {
+        state.kwL2ShowAllLines = !state.kwL2ShowAllLines;
+        allLines.classList.toggle('is-active', state.kwL2ShowAllLines);
+        allLines.setAttribute('aria-pressed', state.kwL2ShowAllLines);
+        updateKwHighlight();
+        return;
+      }
       if (e.target.closest('#btn-toggle-mainline-drawer')) {
         if (state.kwDrawerOpen) closeMainlineDrawer();
         else openMainlineDrawer(state.kwMainlineId);
@@ -4158,6 +4180,10 @@
       if (e.target.closest('#kw-viewport') && !e.target.closest('.kw-node') && !kwRuntime.didDrag) {
         const dd = document.getElementById('kw-search-dropdown');
         if (dd) dd.classList.remove('is-open');
+        if (state.networkLevel === 'L2') {
+          clearKwL2Focus();
+          return;
+        }
         state.kwSelectedNodeId = null;
         updateKwHighlight();
         renderKwMinimap();
@@ -4402,6 +4428,7 @@
       if (e.key === 'Escape') {
         if (searchOpen) closeSearchModal();
         else if (l3Open) closeL3Modal();
+        else if (state.activeView === 'network' && state.networkLevel === 'L2') clearKwL2Focus();
         return;
       }
 
